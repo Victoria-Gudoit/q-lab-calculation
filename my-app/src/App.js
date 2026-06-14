@@ -5,22 +5,37 @@ function App() {
   const [items, setItems] = useState([
     { 
       id: 1, 
+      type: 'straight',
       length: '', 
-      width: '', 
+      width: '',
+      length1: '',
+      width1: '',
+      length2: '',
+      width2: '',
+      lengthLeft: '',
+      widthLeft: '',
+      lengthCenter: '',
+      widthCenter: '',
+      lengthRight: '',
+      widthRight: '',
       polishCorners: [],
       hasHob: false, 
       hobType: 'standard', 
       hasSink: false, 
       sinkType: 'overmount',
-      sinkInstallType: 'overmount', // тип монтажа мойки (отдельно от выреза)
+      sinkInstallType: 'overmount',
       hasReinforcement: false,
       hasExtras: false,
       extrasCount: 1,
       hasSeam: false,
-      hasH40: false,               // H-40 (борт с зашивкой)
-      hasSimpleBoard: false,       // простой борт (без зашивки)
-      boardLength: '',             // длина борта в метрах
+      seamCount: 1,
+      hasH40: false,
+      hasSimpleBoard: false,
+      boardLength: '',
+      hasMeasurement: false,
       measurementType: 'standard',
+      hasInstallation: false,
+      hasDelivery: false,
       installationArea: ''
     }
   ]);
@@ -28,7 +43,6 @@ function App() {
   const [totalPrice, setTotalPrice] = useState(null);
   const [priceSettingsOpen, setPriceSettingsOpen] = useState(false);
   
-  // Настраиваемые цены
   const [prices, setPrices] = useState({
     cutPerMeter: 10,
     polishPerMeter: 25,
@@ -37,19 +51,19 @@ function App() {
     sinkOvermount: 35,
     sinkUndermount: 100,
     sinkRoundOval: 120,
-    sinkInstallOvermount: 15,      // монтаж мойки накладной
-    sinkInstallUndermount: 25,     // монтаж мойки нижнего монтажа
+    sinkInstallOvermount: 15,
+    sinkInstallUndermount: 25,
     reinforcement: 20,
     extras: 10,
-    seam: 50,                      // шов/подгонка (изменено с 20 на 50)
+    seam: 50,
     measurementStandard: 35,
     measurementLarge: 50,
     installationStandard: 35,
     installationNarrow: 17,
-    h40Percent: 35,                // процент для H-40 (35%)
-    simpleBoard: 40,               // простой борт ($/метр)
-    deliveryUpTo2m: 30,            // доставка до 2 метров
-    deliveryOver2m: 60             // доставка свыше 2 метров
+    h40Percent: 35,
+    simpleBoard: 40,
+    deliveryUpTo2m: 30,
+    deliveryOver2m: 60
   });
 
   const updatePrice = (key, value) => {
@@ -65,8 +79,19 @@ function App() {
   const addItem = () => {
     setItems([...items, { 
       id: nextId, 
+      type: 'straight',
       length: '', 
-      width: '', 
+      width: '',
+      length1: '',
+      width1: '',
+      length2: '',
+      width2: '',
+      lengthLeft: '',
+      widthLeft: '',
+      lengthCenter: '',
+      widthCenter: '',
+      lengthRight: '',
+      widthRight: '',
       polishCorners: [],
       hasHob: false,
       hobType: 'standard',
@@ -77,10 +102,14 @@ function App() {
       hasExtras: false,
       extrasCount: 1,
       hasSeam: false,
+      seamCount: 1,
       hasH40: false,
       hasSimpleBoard: false,
       boardLength: '',
+      hasMeasurement: false,
       measurementType: 'standard',
+      hasInstallation: false,
+      hasDelivery: false,
       installationArea: ''
     }]);
     setNextId(nextId + 1);
@@ -114,21 +143,105 @@ function App() {
     setTotalPrice(null);
   };
 
-  const calculateArea = (lengthMm, widthMm) => {
-    if (!lengthMm || !widthMm) return 0;
-    return (lengthMm * widthMm) / 1000000;
+  const calculateStraightPerimeter = (length, width) => {
+    return (parseFloat(length) + parseFloat(width)) * 2;
   };
 
-  const calculateInstallationPrice = (area, widthMm) => {
-    if (!area || area === 0) return 0;
-    if (widthMm <= 300) {
-      return area * prices.installationNarrow;
+  const calculateCornerPerimeter = (length1, width1, length2, width2) => {
+    const perimeter1 = (parseFloat(length1) + parseFloat(width1)) * 2;
+    const perimeter2 = (parseFloat(length2) + parseFloat(width2)) * 2;
+    const overlap = (parseFloat(width1) + parseFloat(width2)) * 2;
+    return perimeter1 + perimeter2 - overlap;
+  };
+
+  const calculateUShapePerimeter = (leftL, leftW, centerL, centerW, rightL, rightW) => {
+    const leftPerimeter = (parseFloat(leftL) + parseFloat(leftW)) * 2;
+    const centerOuter = parseFloat(centerL) * 2;
+    const rightPerimeter = (parseFloat(rightL) + parseFloat(rightW)) * 2;
+    const subtractLeftRight = (parseFloat(leftW) + parseFloat(rightW)) * 2;
+    return leftPerimeter + centerOuter + rightPerimeter - subtractLeftRight;
+  };
+
+  const calculateCornerArea = (length1, width1, length2, width2) => {
+    const area1 = parseFloat(length1) * parseFloat(width1);
+    const area2 = parseFloat(length2) * parseFloat(width2);
+    const intersection = parseFloat(width1) * parseFloat(width2);
+    return (area1 + area2 - intersection) / 1000000;
+  };
+
+  const calculateUShapeArea = (leftL, leftW, centerL, centerW, rightL, rightW) => {
+    const leftArea = parseFloat(leftL) * parseFloat(leftW);
+    const centerArea = parseFloat(centerL) * parseFloat(centerW);
+    const rightArea = parseFloat(rightL) * parseFloat(rightW);
+    const intersectionLeft = parseFloat(leftW) * parseFloat(centerW);
+    const intersectionRight = parseFloat(rightW) * parseFloat(centerW);
+    return (leftArea + centerArea + rightArea - intersectionLeft - intersectionRight) / 1000000;
+  };
+
+  const calculatePolishLength = (item, corners) => {
+    let polishLengthM = 0;
+    const hasTop = corners.includes('top');
+    const hasBottom = corners.includes('bottom');
+    const hasLeft = corners.includes('left');
+    const hasRight = corners.includes('right');
+    
+    if (item.type === 'straight') {
+      const len = parseFloat(item.length);
+      const wid = parseFloat(item.width);
+      if (hasTop) polishLengthM += len / 1000;
+      if (hasBottom) polishLengthM += len / 1000;
+      if (hasLeft) polishLengthM += wid / 1000;
+      if (hasRight) polishLengthM += wid / 1000;
+    } 
+    else if (item.type === 'corner') {
+      const len1 = parseFloat(item.length1);
+      const wid1 = parseFloat(item.width1);
+      const len2 = parseFloat(item.length2);
+      const wid2 = parseFloat(item.width2);
+      if (hasTop) polishLengthM += (len1 + len2) / 1000;
+      if (hasBottom) polishLengthM += (len1 + len2) / 1000;
+      if (hasLeft) polishLengthM += wid1 / 1000;
+      if (hasRight) polishLengthM += wid2 / 1000;
     }
-    return area * prices.installationStandard;
+    else if (item.type === 'uShape') {
+      const leftL = parseFloat(item.lengthLeft);
+      const leftW = parseFloat(item.widthLeft);
+      const centerL = parseFloat(item.lengthCenter);
+      const centerW = parseFloat(item.widthCenter);
+      const rightL = parseFloat(item.lengthRight);
+      const rightW = parseFloat(item.widthRight);
+      
+      if (hasTop) polishLengthM += (leftL + centerL + rightL) / 1000;
+      if (hasBottom) polishLengthM += (leftL + centerL + rightL) / 1000;
+      if (hasLeft) polishLengthM += leftW / 1000;
+      if (hasRight) polishLengthM += rightW / 1000;
+    }
+    
+    return polishLengthM;
   };
 
-  const calculateFabricationCost = (cutPrice, polishPrice, hobPrice, sinkPrice, reinforcementPrice, extrasPrice, seamPrice) => {
-    return cutPrice + polishPrice + hobPrice + sinkPrice + reinforcementPrice + extrasPrice + seamPrice;
+  const getMaxDimension = (item) => {
+    if (item.type === 'straight') {
+      return Math.max(parseFloat(item.length) || 0, parseFloat(item.width) || 0) / 1000;
+    }
+    else if (item.type === 'corner') {
+      return Math.max(
+        parseFloat(item.length1) || 0, 
+        parseFloat(item.width1) || 0,
+        parseFloat(item.length2) || 0, 
+        parseFloat(item.width2) || 0
+      ) / 1000;
+    }
+    else {
+      return Math.max(
+        parseFloat(item.lengthLeft) || 0,
+        parseFloat(item.widthLeft) || 0,
+        parseFloat(item.lengthCenter) || 0,
+        parseFloat(item.widthCenter) || 0,
+        parseFloat(item.lengthRight) || 0,
+        parseFloat(item.widthRight) || 0
+      ) / 1000;
+    }
   };
 
   const calculatePrice = () => {
@@ -138,35 +251,60 @@ function App() {
     let details = [];
     
     for (const item of items) {
-      const len = parseFloat(item.length);
-      const wid = parseFloat(item.width);
+      let perimeterMm = 0;
+      let area = 0;
+      let maxDimension = 0;
+      
       const polishCorners = item.polishCorners || [];
       
-      if (isNaN(len) || isNaN(wid) || len <= 0 || wid <= 0) {
-        isValid = false;
-        break;
+      if (item.type === 'straight') {
+        const len = parseFloat(item.length);
+        const wid = parseFloat(item.width);
+        if (isNaN(len) || isNaN(wid) || len <= 0 || wid <= 0) {
+          isValid = false;
+          break;
+        }
+        perimeterMm = calculateStraightPerimeter(len, wid);
+        area = (len * wid) / 1000000;
+        maxDimension = Math.max(len, wid) / 1000;
+      } 
+      else if (item.type === 'corner') {
+        const len1 = parseFloat(item.length1);
+        const wid1 = parseFloat(item.width1);
+        const len2 = parseFloat(item.length2);
+        const wid2 = parseFloat(item.width2);
+        if (isNaN(len1) || isNaN(wid1) || isNaN(len2) || isNaN(wid2) || len1 <= 0 || wid1 <= 0 || len2 <= 0 || wid2 <= 0) {
+          isValid = false;
+          break;
+        }
+        perimeterMm = calculateCornerPerimeter(len1, wid1, len2, wid2);
+        area = calculateCornerArea(len1, wid1, len2, wid2);
+        maxDimension = Math.max(len1, wid1, len2, wid2) / 1000;
+      }
+      else if (item.type === 'uShape') {
+        const leftL = parseFloat(item.lengthLeft);
+        const leftW = parseFloat(item.widthLeft);
+        const centerL = parseFloat(item.lengthCenter);
+        const centerW = parseFloat(item.widthCenter);
+        const rightL = parseFloat(item.lengthRight);
+        const rightW = parseFloat(item.widthRight);
+        if (isNaN(leftL) || isNaN(leftW) || isNaN(centerL) || isNaN(centerW) || isNaN(rightL) || isNaN(rightW) ||
+            leftL <= 0 || leftW <= 0 || centerL <= 0 || centerW <= 0 || rightL <= 0 || rightW <= 0) {
+          isValid = false;
+          break;
+        }
+        perimeterMm = calculateUShapePerimeter(leftL, leftW, centerL, centerW, rightL, rightW);
+        area = calculateUShapeArea(leftL, leftW, centerL, centerW, rightL, rightW);
+        maxDimension = Math.max(leftL, leftW, centerL, centerW, rightL, rightW) / 1000;
       }
       
-      const perimeterMm = (len + wid) * 2;
       totalPerimeterMm += perimeterMm;
-      
-      const area = calculateArea(len, wid);
       totalArea += area;
       
       const perimeterM = perimeterMm / 1000;
       const cutPrice = perimeterM * (prices.cutPerMeter || 0);
       
-      let polishLengthM = 0;
-      const hasTop = polishCorners.includes('top');
-      const hasBottom = polishCorners.includes('bottom');
-      const hasLeft = polishCorners.includes('left');
-      const hasRight = polishCorners.includes('right');
-      
-      if (hasTop) polishLengthM += len / 1000;
-      if (hasBottom) polishLengthM += len / 1000;
-      if (hasLeft) polishLengthM += wid / 1000;
-      if (hasRight) polishLengthM += wid / 1000;
-      
+      const polishLengthM = calculatePolishLength(item, polishCorners);
       const polishPrice = polishLengthM * (prices.polishPerMeter || 0);
       
       let hobPrice = 0;
@@ -191,7 +329,6 @@ function App() {
         }
       }
       
-      // Отдельный монтаж мойки
       let sinkInstallPrice = 0;
       let sinkInstallTypeName = '';
       if (item.hasSink) {
@@ -206,20 +343,36 @@ function App() {
       
       const reinforcementPrice = item.hasReinforcement ? (prices.reinforcement || 0) : 0;
       const extrasPrice = item.hasExtras ? ((prices.extras || 0) * (item.extrasCount || 1)) : 0;
-      const seamPrice = item.hasSeam ? (prices.seam || 0) : 0;
-      const measurementPrice = item.measurementType === 'standard' ? (prices.measurementStandard || 0) : (prices.measurementLarge || 0);
-      const installationPrice = calculateInstallationPrice(area, wid);
+      const seamPrice = item.hasSeam ? ((prices.seam || 0) * (item.seamCount || 1)) : 0;
       
-      // Расчёт стоимости изготовления (без H-40 и бортов)
-      let fabricationCost = calculateFabricationCost(cutPrice, polishPrice, hobPrice, sinkPrice, reinforcementPrice, extrasPrice, seamPrice);
+      const measurementPrice = item.hasMeasurement ? (item.measurementType === 'standard' ? (prices.measurementStandard || 0) : (prices.measurementLarge || 0)) : 0;
       
-      // H-40: добавляем процент к сумме изготовления
+      let installationPrice = 0;
+      if (item.hasInstallation) {
+        if (item.type === 'straight') {
+          const wid = parseFloat(item.width);
+          installationPrice = area * (wid <= 300 ? prices.installationNarrow : prices.installationStandard);
+        } else if (item.type === 'corner') {
+          const wid1 = parseFloat(item.width1);
+          const wid2 = parseFloat(item.width2);
+          const avgWidth = (wid1 + wid2) / 2;
+          installationPrice = area * (avgWidth <= 300 ? prices.installationNarrow : prices.installationStandard);
+        } else {
+          const leftW = parseFloat(item.widthLeft);
+          const centerW = parseFloat(item.widthCenter);
+          const rightW = parseFloat(item.widthRight);
+          const avgWidth = (leftW + centerW + rightW) / 3;
+          installationPrice = area * (avgWidth <= 300 ? prices.installationNarrow : prices.installationStandard);
+        }
+      }
+      
+      const fabricationCost = cutPrice + polishPrice + hobPrice + sinkPrice + reinforcementPrice + extrasPrice + seamPrice;
+      
       let h40Price = 0;
       if (item.hasH40) {
         h40Price = fabricationCost * (prices.h40Percent / 100);
       }
       
-      // Простой борт (без зашивки)
       let simpleBoardPrice = 0;
       if (item.hasSimpleBoard) {
         const boardLen = parseFloat(item.boardLength);
@@ -228,21 +381,38 @@ function App() {
         }
       }
       
-      // Доставка
       let deliveryPrice = 0;
-      const maxDimension = Math.max(len, wid) / 1000; // максимальный размер в метрах
-      if (maxDimension <= 2) {
-        deliveryPrice = prices.deliveryUpTo2m || 0;
-      } else {
-        deliveryPrice = prices.deliveryOver2m || 0;
+      if (item.hasDelivery) {
+        if (maxDimension <= 2) {
+          deliveryPrice = prices.deliveryUpTo2m || 0;
+        } else {
+          deliveryPrice = prices.deliveryOver2m || 0;
+        }
       }
       
       const itemTotal = fabricationCost + h40Price + simpleBoardPrice + sinkInstallPrice + measurementPrice + installationPrice + deliveryPrice;
       
       details.push({
         id: item.id,
-        length: len,
-        width: wid,
+        type: item.type,
+        ...(item.type === 'straight' && {
+          length: parseFloat(item.length),
+          width: parseFloat(item.width)
+        }),
+        ...(item.type === 'corner' && {
+          length1: parseFloat(item.length1),
+          width1: parseFloat(item.width1),
+          length2: parseFloat(item.length2),
+          width2: parseFloat(item.width2)
+        }),
+        ...(item.type === 'uShape' && {
+          lengthLeft: parseFloat(item.lengthLeft),
+          widthLeft: parseFloat(item.widthLeft),
+          lengthCenter: parseFloat(item.lengthCenter),
+          widthCenter: parseFloat(item.widthCenter),
+          lengthRight: parseFloat(item.lengthRight),
+          widthRight: parseFloat(item.widthRight)
+        }),
         area: area,
         perimeter: perimeterMm,
         cutPrice,
@@ -263,17 +433,21 @@ function App() {
         extrasCount: item.extrasCount || 1,
         extrasPrice,
         hasSeam: item.hasSeam,
+        seamCount: item.seamCount || 1,
         seamPrice,
         hasH40: item.hasH40,
         h40Price,
         hasSimpleBoard: item.hasSimpleBoard,
         simpleBoardPrice,
         boardLength: item.boardLength,
+        hasMeasurement: item.hasMeasurement,
         measurementType: item.measurementType,
         measurementPrice,
+        hasInstallation: item.hasInstallation,
         installationPrice,
+        hasDelivery: item.hasDelivery,
         deliveryPrice,
-        maxDimension: maxDimension,
+        maxDimension,
         fabricationCost,
         itemTotal
       });
@@ -284,36 +458,23 @@ function App() {
       return;
     }
     
-    const cutTotal = details.reduce((sum, d) => sum + d.cutPrice, 0);
-    const polishTotal = details.reduce((sum, d) => sum + d.polishPrice, 0);
-    const hobTotal = details.reduce((sum, d) => sum + d.hobPrice, 0);
-    const sinkTotal = details.reduce((sum, d) => sum + d.sinkPrice, 0);
-    const sinkInstallTotal = details.reduce((sum, d) => sum + d.sinkInstallPrice, 0);
-    const reinforcementTotal = details.reduce((sum, d) => sum + d.reinforcementPrice, 0);
-    const extrasTotal = details.reduce((sum, d) => sum + d.extrasPrice, 0);
-    const seamTotal = details.reduce((sum, d) => sum + d.seamPrice, 0);
-    const h40Total = details.reduce((sum, d) => sum + d.h40Price, 0);
-    const simpleBoardTotal = details.reduce((sum, d) => sum + d.simpleBoardPrice, 0);
-    const measurementTotal = details.reduce((sum, d) => sum + d.measurementPrice, 0);
-    const installationTotal = details.reduce((sum, d) => sum + d.installationPrice, 0);
-    const deliveryTotal = details.reduce((sum, d) => sum + d.deliveryPrice, 0);
     const total = details.reduce((sum, d) => sum + d.itemTotal, 0);
     
     setTotalPrice({
       total,
-      cutTotal,
-      polishTotal,
-      hobTotal,
-      sinkTotal,
-      sinkInstallTotal,
-      reinforcementTotal,
-      extrasTotal,
-      seamTotal,
-      h40Total,
-      simpleBoardTotal,
-      measurementTotal,
-      installationTotal,
-      deliveryTotal,
+      cutTotal: details.reduce((sum, d) => sum + d.cutPrice, 0),
+      polishTotal: details.reduce((sum, d) => sum + d.polishPrice, 0),
+      hobTotal: details.reduce((sum, d) => sum + d.hobPrice, 0),
+      sinkTotal: details.reduce((sum, d) => sum + d.sinkPrice, 0),
+      sinkInstallTotal: details.reduce((sum, d) => sum + d.sinkInstallPrice, 0),
+      reinforcementTotal: details.reduce((sum, d) => sum + d.reinforcementPrice, 0),
+      extrasTotal: details.reduce((sum, d) => sum + d.extrasPrice, 0),
+      seamTotal: details.reduce((sum, d) => sum + d.seamPrice, 0),
+      h40Total: details.reduce((sum, d) => sum + d.h40Price, 0),
+      simpleBoardTotal: details.reduce((sum, d) => sum + d.simpleBoardPrice, 0),
+      measurementTotal: details.reduce((sum, d) => sum + d.measurementPrice, 0),
+      installationTotal: details.reduce((sum, d) => sum + d.installationPrice, 0),
+      deliveryTotal: details.reduce((sum, d) => sum + d.deliveryPrice, 0),
       totalArea,
       perimeter: totalPerimeterMm,
       details
@@ -323,8 +484,8 @@ function App() {
   const getPolishCornersText = (corners) => {
     if (!corners || corners.length === 0) return 'не выбрано';
     const labels = {
-      top: 'передняя',
-      bottom: 'задняя',
+      top: 'верхняя',
+      bottom: 'нижняя',
       left: 'левая',
       right: 'правая'
     };
@@ -334,9 +495,8 @@ function App() {
   return (
     <div className="App">
       <div className="calculator-container">
-        <h1 className="title">Калькулятор расчета изделий</h1>
+        <h1 className="title">Калькулятор распила и полировки</h1>
         
-        {/* Настройка цен - сворачиваемый блок */}
         <div className="price-settings-wrapper">
           <button className="price-settings-toggle" onClick={() => setPriceSettingsOpen(!priceSettingsOpen)}>
             <span className="toggle-icon">{priceSettingsOpen ? '▼' : '▶'}</span>
@@ -350,7 +510,7 @@ function App() {
                 <h3 className="price-category-title">🔧 Основные услуги</h3>
                 <div className="price-row"><label>Распил ($/пог.м)</label><input type="number" value={prices.cutPerMeter} onChange={(e) => updatePrice('cutPerMeter', e.target.value)} step="0.5" min="0" className="price-input" /></div>
                 <div className="price-row"><label>Полировка ($/пог.м)</label><input type="number" value={prices.polishPerMeter} onChange={(e) => updatePrice('polishPerMeter', e.target.value)} step="0.5" min="0" className="price-input" /></div>
-                <div className="price-row"><label>Шов / Подгонка ($)</label><input type="number" value={prices.seam} onChange={(e) => updatePrice('seam', e.target.value)} step="5" min="0" className="price-input" /></div>
+                <div className="price-row"><label>Шов / Подгонка ($/шт)</label><input type="number" value={prices.seam} onChange={(e) => updatePrice('seam', e.target.value)} step="5" min="0" className="price-input" /></div>
               </div>
 
               <div className="price-category">
@@ -395,29 +555,38 @@ function App() {
         
         {items.map((item) => {
           const polishCorners = item.polishCorners || [];
-          const area = calculateArea(item.length, item.width);
-          const installationPricePreview = calculateInstallationPrice(area, item.width);
-          const maxDimension = (Math.max(parseFloat(item.length) || 0, parseFloat(item.width) || 0) / 1000);
+          let area = 0;
+          let installationPricePreview = 0;
+          let maxDimension = 0;
           
-          // Предварительный расчёт стоимости изготовления для отображения H-40
-          let previewFabricationCost = 0;
-          if (item.length && item.width) {
-            const len = parseFloat(item.length);
-            const wid = parseFloat(item.width);
-            const perimeterM = ((len + wid) * 2) / 1000;
-            const cutPreview = perimeterM * prices.cutPerMeter;
-            let polishLen = 0;
-            if (item.polishCorners?.includes('top')) polishLen += len / 1000;
-            if (item.polishCorners?.includes('bottom')) polishLen += len / 1000;
-            if (item.polishCorners?.includes('left')) polishLen += wid / 1000;
-            if (item.polishCorners?.includes('right')) polishLen += wid / 1000;
-            const polishPreview = polishLen * prices.polishPerMeter;
-            const hobPreview = item.hasHob ? (item.hobType === 'standard' ? prices.hobStandard : prices.hobFlush) : 0;
-            const sinkPreview = item.hasSink ? (item.sinkType === 'overmount' ? prices.sinkOvermount : (item.sinkType === 'undermount' ? prices.sinkUndermount : prices.sinkRoundOval)) : 0;
-            const reinforcementPreview = item.hasReinforcement ? prices.reinforcement : 0;
-            const extrasPreview = item.hasExtras ? (prices.extras * (item.extrasCount || 1)) : 0;
-            const seamPreview = item.hasSeam ? prices.seam : 0;
-            previewFabricationCost = cutPreview + polishPreview + hobPreview + sinkPreview + reinforcementPreview + extrasPreview + seamPreview;
+          if (item.type === 'straight') {
+            area = (parseFloat(item.length) * parseFloat(item.width)) / 1000000;
+            if (item.hasInstallation) {
+              const wid = parseFloat(item.width);
+              installationPricePreview = area * (wid <= 300 ? prices.installationNarrow : prices.installationStandard);
+            }
+            maxDimension = getMaxDimension(item);
+          } 
+          else if (item.type === 'corner') {
+            area = calculateCornerArea(item.length1, item.width1, item.length2, item.width2);
+            if (item.hasInstallation) {
+              const wid1 = parseFloat(item.width1);
+              const wid2 = parseFloat(item.width2);
+              const avgWidth = (wid1 + wid2) / 2;
+              installationPricePreview = area * (avgWidth <= 300 ? prices.installationNarrow : prices.installationStandard);
+            }
+            maxDimension = getMaxDimension(item);
+          } 
+          else {
+            area = calculateUShapeArea(item.lengthLeft, item.widthLeft, item.lengthCenter, item.widthCenter, item.lengthRight, item.widthRight);
+            if (item.hasInstallation) {
+              const leftW = parseFloat(item.widthLeft);
+              const centerW = parseFloat(item.widthCenter);
+              const rightW = parseFloat(item.widthRight);
+              const avgWidth = (leftW + centerW + rightW) / 3;
+              installationPricePreview = area * (avgWidth <= 300 ? prices.installationNarrow : prices.installationStandard);
+            }
+            maxDimension = getMaxDimension(item);
           }
           
           return (
@@ -428,44 +597,75 @@ function App() {
               </div>
               
               <div className="input-group">
-                <label>Длина (мм)</label>
-                <input type="number" value={item.length} onChange={(e) => updateItem(item.id, 'length', e.target.value)} placeholder="Введите длину, мм" step="1" />
+                <label>Тип столешницы</label>
+                <div className="type-selector">
+                  <button type="button" className={`type-btn ${item.type === 'straight' ? 'active' : ''}`} onClick={() => updateItem(item.id, 'type', 'straight')}>📏 Прямая</button>
+                  <button type="button" className={`type-btn ${item.type === 'corner' ? 'active' : ''}`} onClick={() => updateItem(item.id, 'type', 'corner')}>📐 Г-образная</button>
+                  <button type="button" className={`type-btn ${item.type === 'uShape' ? 'active' : ''}`} onClick={() => updateItem(item.id, 'type', 'uShape')}>🏠 П-образная</button>
+                </div>
               </div>
               
-              <div className="input-group">
-                <label>Ширина (мм)</label>
-                <input type="number" value={item.width} onChange={(e) => updateItem(item.id, 'width', e.target.value)} placeholder="Введите ширину, мм" step="1" />
-              </div>
+              {item.type === 'straight' ? (
+                <>
+                  <div className="input-group">
+                    <label>Длина (мм)</label>
+                    <input type="number" value={item.length} onChange={(e) => updateItem(item.id, 'length', e.target.value)} placeholder="Введите длину, мм" step="1" />
+                  </div>
+                  <div className="input-group">
+                    <label>Ширина (мм)</label>
+                    <input type="number" value={item.width} onChange={(e) => updateItem(item.id, 'width', e.target.value)} placeholder="Введите ширину, мм" step="1" />
+                  </div>
+                </>
+              ) : item.type === 'corner' ? (
+                <div className="corner-dimensions">
+                  <div className="corner-side">
+                    <h4>Первая сторона</h4>
+                    <div className="input-group"><label>Длина 1 (мм)</label><input type="number" value={item.length1} onChange={(e) => updateItem(item.id, 'length1', e.target.value)} placeholder="Длина" step="1" /></div>
+                    <div className="input-group"><label>Ширина 1 (мм)</label><input type="number" value={item.width1} onChange={(e) => updateItem(item.id, 'width1', e.target.value)} placeholder="Ширина" step="1" /></div>
+                  </div>
+                  <div className="corner-side">
+                    <h4>Вторая сторона</h4>
+                    <div className="input-group"><label>Длина 2 (мм)</label><input type="number" value={item.length2} onChange={(e) => updateItem(item.id, 'length2', e.target.value)} placeholder="Длина" step="1" /></div>
+                    <div className="input-group"><label>Ширина 2 (мм)</label><input type="number" value={item.width2} onChange={(e) => updateItem(item.id, 'width2', e.target.value)} placeholder="Ширина" step="1" /></div>
+                  </div>
+                </div>
+              ) : (
+                <div className="ushape-dimensions">
+                  <div className="ushape-side">
+                    <h4>Левая секция</h4>
+                    <div className="input-group"><label>Длина левой (мм)</label><input type="number" value={item.lengthLeft} onChange={(e) => updateItem(item.id, 'lengthLeft', e.target.value)} placeholder="Длина" step="1" /></div>
+                    <div className="input-group"><label>Ширина левой (мм)</label><input type="number" value={item.widthLeft} onChange={(e) => updateItem(item.id, 'widthLeft', e.target.value)} placeholder="Ширина" step="1" /></div>
+                  </div>
+                  <div className="ushape-side">
+                    <h4>Центральная секция</h4>
+                    <div className="input-group"><label>Длина центральной (мм)</label><input type="number" value={item.lengthCenter} onChange={(e) => updateItem(item.id, 'lengthCenter', e.target.value)} placeholder="Длина" step="1" /></div>
+                    <div className="input-group"><label>Ширина центральной (мм)</label><input type="number" value={item.widthCenter} onChange={(e) => updateItem(item.id, 'widthCenter', e.target.value)} placeholder="Ширина" step="1" /></div>
+                  </div>
+                  <div className="ushape-side">
+                    <h4>Правая секция</h4>
+                    <div className="input-group"><label>Длина правой (мм)</label><input type="number" value={item.lengthRight} onChange={(e) => updateItem(item.id, 'lengthRight', e.target.value)} placeholder="Длина" step="1" /></div>
+                    <div className="input-group"><label>Ширина правой (мм)</label><input type="number" value={item.widthRight} onChange={(e) => updateItem(item.id, 'widthRight', e.target.value)} placeholder="Ширина" step="1" /></div>
+                  </div>
+                </div>
+              )}
               
               <div className="input-group">
                 <label>Полировка сторон</label>
                 <div className="polish-visual">
                   <div className="polish-rectangle">
-                    <button type="button" className={`polish-side top ${polishCorners.includes('top') ? 'active' : ''}`} onClick={() => togglePolishCorner(item.id, 'top')}>
-                      Передняя сторона <span className="side-length">{item.length ? `${item.length} мм` : '—'}</span>
-                    </button>
+                    <button type="button" className={`polish-side top ${polishCorners.includes('top') ? 'active' : ''}`} onClick={() => togglePolishCorner(item.id, 'top')}>Верхняя сторона</button>
                     <div className="polish-middle">
-                      <button type="button" className={`polish-side left ${polishCorners.includes('left') ? 'active' : ''}`} onClick={() => togglePolishCorner(item.id, 'left')}>
-                        Левая <span className="side-length">{item.width ? `${item.width} мм` : '—'}</span>
-                      </button>
+                      <button type="button" className={`polish-side left ${polishCorners.includes('left') ? 'active' : ''}`} onClick={() => togglePolishCorner(item.id, 'left')}>Левая</button>
                       <div className="polish-center">Изделие</div>
-                      <button type="button" className={`polish-side right ${polishCorners.includes('right') ? 'active' : ''}`} onClick={() => togglePolishCorner(item.id, 'right')}>
-                        Правая <span className="side-length">{item.width ? `${item.width} мм` : '—'}</span>
-                      </button>
+                      <button type="button" className={`polish-side right ${polishCorners.includes('right') ? 'active' : ''}`} onClick={() => togglePolishCorner(item.id, 'right')}>Правая</button>
                     </div>
-                    <button type="button" className={`polish-side bottom ${polishCorners.includes('bottom') ? 'active' : ''}`} onClick={() => togglePolishCorner(item.id, 'bottom')}>
-                      Задняя сторона <span className="side-length">{item.length ? `${item.length} мм` : '—'}</span>
-                    </button>
+                    <button type="button" className={`polish-side bottom ${polishCorners.includes('bottom') ? 'active' : ''}`} onClick={() => togglePolishCorner(item.id, 'bottom')}>Нижняя сторона</button>
                   </div>
                 </div>
               </div>
 
-              {/* Варочная панель */}
               <div className="input-group option-group">
-                <label className="checkbox-label">
-                  <input type="checkbox" checked={item.hasHob} onChange={(e) => updateItem(item.id, 'hasHob', e.target.checked)} />
-                  <span>Вырез под варочную панель</span>
-                </label>
+                <label className="checkbox-label"><input type="checkbox" checked={item.hasHob} onChange={(e) => updateItem(item.id, 'hasHob', e.target.checked)} /><span>Вырез под варочную панель</span></label>
                 {item.hasHob && (
                   <div className="radio-group">
                     <label className="radio-label"><input type="radio" name={`hobType-${item.id}`} value="standard" checked={item.hobType === 'standard'} onChange={(e) => updateItem(item.id, 'hobType', e.target.value)} /><span>Обычная ({prices.hobStandard}$)</span></label>
@@ -474,12 +674,8 @@ function App() {
                 )}
               </div>
 
-              {/* Мойка */}
               <div className="input-group option-group">
-                <label className="checkbox-label">
-                  <input type="checkbox" checked={item.hasSink} onChange={(e) => updateItem(item.id, 'hasSink', e.target.checked)} />
-                  <span>Вырез под мойку</span>
-                </label>
+                <label className="checkbox-label"><input type="checkbox" checked={item.hasSink} onChange={(e) => updateItem(item.id, 'hasSink', e.target.checked)} /><span>Вырез под мойку</span></label>
                 {item.hasSink && (
                   <>
                     <div className="radio-group">
@@ -495,7 +691,6 @@ function App() {
                 )}
               </div>
 
-              {/* Дополнительные опции */}
               <div className="input-group option-group">
                 <label className="checkbox-label"><input type="checkbox" checked={item.hasReinforcement} onChange={(e) => updateItem(item.id, 'hasReinforcement', e.target.checked)} /><span>Усиление креплениями ({prices.reinforcement}$)</span></label>
               </div>
@@ -512,15 +707,18 @@ function App() {
               </div>
 
               <div className="input-group option-group">
-                <label className="checkbox-label"><input type="checkbox" checked={item.hasSeam} onChange={(e) => updateItem(item.id, 'hasSeam', e.target.checked)} /><span>Шов / Подгонка ({prices.seam}$)</span></label>
+                <label className="checkbox-label"><input type="checkbox" checked={item.hasSeam} onChange={(e) => updateItem(item.id, 'hasSeam', e.target.checked)} /><span>Шов / Подгонка ({prices.seam}$/шт)</span></label>
+                {item.hasSeam && (
+                  <div className="extras-count">
+                    <label>Количество швов:</label>
+                    <input type="number" min="1" max="20" value={item.seamCount} onChange={(e) => updateItem(item.id, 'seamCount', parseInt(e.target.value) || 1)} className="extras-input" />
+                    <span className="extras-total"> = {(prices.seam || 0) * (item.seamCount || 1)} $</span>
+                  </div>
+                )}
               </div>
 
-              {/* H-40 и простой борт */}
               <div className="input-group option-group">
-                <label className="checkbox-label"><input type="checkbox" checked={item.hasH40} onChange={(e) => updateItem(item.id, 'hasH40', e.target.checked)} /><span>H-40 (борт с зашивкой, +{prices.h40Percent}% к стоимости изготовления)</span></label>
-                {item.hasH40 && item.length && item.width && (
-                  <div className="h40-info">+ {(previewFabricationCost * prices.h40Percent / 100).toFixed(2)} $</div>
-                )}
+                <label className="checkbox-label"><input type="checkbox" checked={item.hasH40} onChange={(e) => updateItem(item.id, 'hasH40', e.target.checked)} /><span>H-40 (борт с зашивкой, +{prices.h40Percent}%)</span></label>
               </div>
 
               <div className="input-group option-group">
@@ -534,39 +732,33 @@ function App() {
                 )}
               </div>
 
-              {/* Замер */}
               <div className="input-group option-group">
-                <label className="option-label">Замер</label>
-                <div className="radio-group">
-                  <label className="radio-label"><input type="radio" name={`measurement-${item.id}`} value="standard" checked={item.measurementType === 'standard'} onChange={(e) => updateItem(item.id, 'measurementType', e.target.value)} /><span>Обычный ({prices.measurementStandard}$)</span></label>
-                  <label className="radio-label"><input type="radio" name={`measurement-${item.id}`} value="large" checked={item.measurementType === 'large'} onChange={(e) => updateItem(item.id, 'measurementType', e.target.value)} /><span>Большой ({prices.measurementLarge}$)</span></label>
-                </div>
-              </div>
-
-              {/* Монтаж */}
-              <div className="input-group option-group">
-                <label className="option-label">Монтаж столешницы</label>
-                {item.length && item.width ? (
-                  <div className="installation-info">
-                    <p>Площадь: <strong>{area.toFixed(3)} м²</strong></p>
-                    <p>Ширина: <strong>{item.width} мм</strong> {item.width <= 300 ? '(до 300 мм)' : '(более 300 мм)'}</p>
-                    <p>Стоимость монтажа: <strong>{installationPricePreview.toFixed(2)} $</strong></p>
+                <label className="checkbox-label"><input type="checkbox" checked={item.hasMeasurement} onChange={(e) => updateItem(item.id, 'hasMeasurement', e.target.checked)} /><span>Добавить замер</span></label>
+                {item.hasMeasurement && (
+                  <div className="radio-group" style={{ marginTop: 10 }}>
+                    <label className="radio-label"><input type="radio" name={`measurement-${item.id}`} value="standard" checked={item.measurementType === 'standard'} onChange={(e) => updateItem(item.id, 'measurementType', e.target.value)} /><span>Обычный ({prices.measurementStandard}$)</span></label>
+                    <label className="radio-label"><input type="radio" name={`measurement-${item.id}`} value="large" checked={item.measurementType === 'large'} onChange={(e) => updateItem(item.id, 'measurementType', e.target.value)} /><span>Большой ({prices.measurementLarge}$)</span></label>
                   </div>
-                ) : (
-                  <p className="installation-info">Введите размеры для расчёта монтажа</p>
                 )}
               </div>
 
-              {/* Доставка */}
               <div className="input-group option-group">
-                <label className="option-label">Доставка</label>
-                {item.length && item.width ? (
-                  <div className="delivery-info">
+                <label className="checkbox-label"><input type="checkbox" checked={item.hasInstallation} onChange={(e) => updateItem(item.id, 'hasInstallation', e.target.checked)} /><span>Добавить монтаж столешницы</span></label>
+                {item.hasInstallation && (
+                  <div className="installation-info" style={{ marginTop: 10 }}>
+                    <p>Площадь: <strong>{area.toFixed(3)} м²</strong></p>
+                    <p>Стоимость монтажа: <strong>{installationPricePreview.toFixed(2)} $</strong></p>
+                  </div>
+                )}
+              </div>
+
+              <div className="input-group option-group">
+                <label className="checkbox-label"><input type="checkbox" checked={item.hasDelivery} onChange={(e) => updateItem(item.id, 'hasDelivery', e.target.checked)} /><span>🚚 Добавить доставку</span></label>
+                {item.hasDelivery && (
+                  <div className="delivery-info" style={{ marginTop: 10 }}>
                     <p>Максимальный размер: <strong>{maxDimension.toFixed(1)} м</strong></p>
                     <p>Стоимость доставки: <strong>{maxDimension <= 2 ? prices.deliveryUpTo2m : prices.deliveryOver2m} $</strong></p>
                   </div>
-                ) : (
-                  <p className="delivery-info">Введите размеры для расчёта доставки</p>
                 )}
               </div>
             </div>
